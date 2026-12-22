@@ -25,7 +25,7 @@ public class Function {
     private const int MaxFileSizeBytes = 6 * 1024 * 1024;
     private const int MaxResponseSizeBytes = 6 * 1024 * 1024;
 
-    public async Task<APIGatewayProxyResponse > FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, object context) {
+    public async Task<APIGatewayProxyResponse > FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, ILambdaContext context) {
         var method = request.RequestContext.Http.Method;
         var queryParams = request.QueryStringParameters ?? new Dictionary<string, string>();
 

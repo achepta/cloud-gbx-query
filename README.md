@@ -9,7 +9,7 @@ significantly reducing response payload sizes.
 
 **Built with:**
 
-- AWS Lambda (.NET 8)
+- AWS Lambda (.NET 10)
 - [GBX.NET](https://github.com/BigBang1112/gbx-net) for GBX parsing
 - [PartialObjectExtractor](https://github.com/achepta/csharp-partial-object-extractor) for JSONPath querying
 
@@ -124,7 +124,7 @@ Error responses:
 
 ### Prerequisites
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
 - [AWS CLI](https://aws.amazon.com/cli/) configured with credentials
 - [Amazon.Lambda.Tools](https://github.com/aws/aws-extensions-for-dotnet-cli)
