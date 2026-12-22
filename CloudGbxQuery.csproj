@@ -15,7 +15,8 @@
         <PackageReference Include="GBX.NET.LZO" Version="2.1.2" />
         <PackageReference Include="GBX.NET.ZLib" Version="1.1.1" />
         <PackageReference Include="GBX.NET.NewtonsoftJson" Version="1.0.3" />
-        <PackageReference Include="PartialObjectExtractor" Version="1.0.0" />
+        <PackageReference Include="PartialObjectExtractor" Version="2.0.0" />
+        <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
         <PackageReference Include="TmEssentials" Version="2.5.2.0" />
     </ItemGroup>
 

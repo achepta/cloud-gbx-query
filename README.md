@@ -54,7 +54,7 @@ Content-Type: application/json
 Upload a GBX file directly with fields in query parameters.
 
 ```bash
-POST https://your-function-url.lambda-url.us-east-1.on.aws/?fields=%24.Ghosts%5B0%5D.Checkpoints%5B*%5D.Time
+POST https://function.url/?fields=%24.Ghosts%5B0%5D.Checkpoints%5B*%5D.Time
 Content-Type: application/octet-stream
 
 [binary GBX file data]

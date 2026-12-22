@@ -1,6 +1,8 @@
 ﻿//  dotnet lambda package --output-package function.zip
 
 using System.Net;
+using System.Reflection;
+using System.Text.Json.Nodes;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
 using GBX.NET;
@@ -10,8 +12,9 @@ using GBX.NET.ZLib;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using PartialObjectExtractor;
-using JsonSerializer = System.Text.Json.JsonSerializer;
+using DefaultJsonSerializer = System.Text.Json.JsonSerializer;
 
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
@@ -22,10 +25,12 @@ public class Function {
     private const int MaxFileSizeBytes = 6 * 1024 * 1024;
     private const int MaxResponseSizeBytes = 6 * 1024 * 1024;
 
-    public async Task<APIGatewayProxyResponse > FunctionHandler(APIGatewayProxyRequest request, ILambdaContext context) {
-        var method = request.HttpMethod;
+    public async Task<APIGatewayProxyResponse > FunctionHandler(APIGatewayHttpApiV2ProxyRequest request, object context) {
+        var method = request.RequestContext.Http.Method;
         var queryParams = request.QueryStringParameters ?? new Dictionary<string, string>();
 
+        Console.WriteLine($"Received {method} request");
+        
         try {
             var (fields, fileStream) = method switch {
                 "GET" => await HandleGetRequest(queryParams),
@@ -35,11 +40,11 @@ public class Function {
 
             var result = await ProcessGbxFile(fileStream, fields);
 
-            var responseBody = result.ToString(Formatting.None);
+            var responseBody = result.ToJsonString();
             if (responseBody.Length > MaxResponseSizeBytes) {
                 return new APIGatewayProxyResponse {
                     StatusCode = 413,
-                    Body = JsonSerializer.Serialize(new { error = "Response size exceeds 6MB limit." }),
+                    Body = DefaultJsonSerializer.Serialize(new { error = "Response size exceeds 6MB limit." }),
                 };
             }
 
@@ -54,14 +59,14 @@ public class Function {
         catch (ArgumentException ex) {
             return new APIGatewayProxyResponse {
                 StatusCode = 400,
-                Body = JsonSerializer.Serialize(new { error = ex.Message }),
+                Body = DefaultJsonSerializer.Serialize(new { error = ex.Message }),
             };
         }
         catch (Exception ex) {
-            context.Logger.LogError(ex.ToString());
+            Console.WriteLine(ex.ToString());
             return new APIGatewayProxyResponse {
                 StatusCode = 500,
-                Body = JsonSerializer.Serialize(new { error = "Failed to process file", details = ex.Message })
+                Body = DefaultJsonSerializer.Serialize(new { error = "Failed to process file", details = ex.Message })
             };
         }
     }
@@ -84,7 +89,7 @@ public class Function {
     }
 
     private async Task<(List<string> fields, MemoryStream fileStream)> HandlePostRequest(
-        APIGatewayProxyRequest request,
+        APIGatewayHttpApiV2ProxyRequest request,
         IDictionary<string, string> queryParams) {
         
         // Case 1: fields in query param + file in body
@@ -121,7 +126,7 @@ public class Function {
         return ms;
     }
 
-    private MemoryStream ReadBodyAsFile(APIGatewayProxyRequest request) {
+    private MemoryStream ReadBodyAsFile(APIGatewayHttpApiV2ProxyRequest request) {
         if (string.IsNullOrEmpty(request.Body)) {
             throw new ArgumentException("Request body is empty.");
         }
@@ -156,7 +161,7 @@ public class Function {
         return ParseFieldsFromString(fieldsToken.ToString());
     }
 
-    private async Task<JObject> ProcessGbxFile(MemoryStream fileStream, List<string> fields) {
+    private async Task<JsonNode> ProcessGbxFile(MemoryStream fileStream, List<string> fields) {
         var settings = new JsonSerializerSettings {
             TypeNameHandling = TypeNameHandling.Auto,
             NullValueHandling = NullValueHandling.Ignore
@@ -166,12 +171,41 @@ public class Function {
         settings.Converters.Add(new NullableTimeInt32JsonConverter());
         settings.Converters.Add(new StringEnumConverter());
         
-        var extractor = new PartialExtractor(settings);
+        var extractor = new PartialExtractor(new NewtonsoftJsonSerializer(settings));
 
         Gbx.LZO = new Lzo();
         Gbx.ZLib = new ZLib();
 
         var gbx = await Gbx.ParseNodeAsync(fileStream);
         return extractor.ExtractPaths(gbx, fields);
+    }
+    
+    private class NewtonsoftJsonSerializer(JsonSerializerSettings? settings = null) : IJsonSerializer {
+        private readonly JsonSerializer serializer = JsonSerializer.Create(settings ?? new JsonSerializerSettings());
+
+        public JsonNode? Serialize(object? value) {
+            if (value is null) {
+                return null;
+            }
+
+            var jToken = JToken.FromObject(value, serializer);
+            return JsonNode.Parse(jToken.ToString(Formatting.None));
+        }
+
+        public string GetJsonPropertyName(PropertyInfo property) {
+            var jsonProp = property.GetCustomAttribute<JsonPropertyAttribute>();
+            if (jsonProp?.PropertyName != null) {
+                return jsonProp.PropertyName;
+            }
+
+            if (serializer.ContractResolver is CamelCasePropertyNamesContractResolver) {
+                return ToCamelCase(property.Name);
+            }
+
+            return property.Name;
+        }
+
+        private static string ToCamelCase(string str) =>
+            string.IsNullOrEmpty(str) || char.IsLower(str[0]) ? str : char.ToLower(str[0]) + str[1..];
     }
 }
